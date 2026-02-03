@@ -61,5 +61,5 @@ builder.add_edge("tools", "agent")
 memory = SqliteSaver.from_conn_string("checkpoints.db")
 graph = builder.compile(
     checkpointer=memory,
-    interrupt_before=["tools"]
+    # interrupt_before=["tools"]  <-- REMOVED FOR AUTOMATIC MODE
 )

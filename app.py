@@ -41,16 +41,9 @@ if prompt := st.chat_input("What would you like to do?"):
     st.session_state.messages.append(HumanMessage(content=prompt))
     st.chat_message("user").write(prompt)
     
-    # Run the graph
-    # We use stream to get the final state, or just invoke
-    # For HITL, we typically use invoke.
-    
-    with st.spinner("Agent is reasoning..."):
-        # We append the new message to the graph
-        # Note: The graph handles persistence, but we also mirror in session_state for display
-        # In a real app complexity, we might just load entirely from graph state history.
-        
+    with st.spinner("Agent is working..."):
         # We pass ONLY the new message to the graph. The MemorySaver handles history.
+        # Since we removed interrupt_before, this will run to completion.
         events = graph.invoke({"messages": [HumanMessage(content=prompt)]}, config=config)
         
         # Update local display state from the graph's latest state
@@ -58,65 +51,4 @@ if prompt := st.chat_input("What would you like to do?"):
         st.session_state.messages = snapshot.values["messages"]
         
     st.rerun()
-
-# ---------------------------------------------------------
-# INTERRUPTION HANDLING (The Safety Lock)
-# ---------------------------------------------------------
-
-# Check the current state of the graph
-snapshot = graph.get_state(config)
-
-if snapshot.next:
-    # If there is a 'next' step, it means the graph is paused (likely at 'tools')
-    # Let's inspect the last message to see what the tool call is.
-    last_msg = snapshot.values["messages"][-1]
-    
-    if isinstance(last_msg, AIMessage) and last_msg.tool_calls:
-        # We have a tool call pending
-        tool_call = last_msg.tool_calls[0]
-        tool_name = tool_call["name"]
-        tool_args = tool_call["args"]
-        
-        # Create a container for the approval UI
-        st.divider()
-        st.error("⚠️ RISKY ACTION DETECTED")
-        st.markdown(f"**The agent wants to execute:** `{tool_name}`")
-        
-        # specialized display for sql_db_query
-        if "query" in tool_args:
-            st.code(tool_args["query"], language="sql")
-        else:
-            st.json(tool_args)
-            
-        col1, col2 = st.columns(2)
-        
-        if col1.button("✅ Approve Action", type="primary", use_container_width=True):
-            with st.spinner("Executing..."):
-                # Resume the graph by passing None. It proceeds to the 'tools' node.
-                graph.invoke(None, config=config)
-                
-                # Refresh state
-                snapshot = graph.get_state(config)
-                st.session_state.messages = snapshot.values["messages"]
-            st.rerun()
-            
-        if col2.button("❌ Reject Action", type="secondary", use_container_width=True):
-             with st.spinner("Rejecting..."):
-                # We need to forcefully cancel the tool call and provide feedback
-                # We update the state to pretend the tool ran and returned an error/rejection
-                
-                rejection_msg = ToolMessage(
-                    tool_call_id=tool_call["id"],
-                    content="Action blocked by user. Do not attempt this query again.",
-                    name=tool_name
-                )
-                
-                # We update the state, appending this new message
-                # 'as_node="tools"' tells the graph "act as if the tools node just produced this"
-                graph.update_state(config, {"messages": [rejection_msg]}, as_node="tools")
-                
-                # Refresh state
-                snapshot = graph.get_state(config)
-                st.session_state.messages = snapshot.values["messages"]
-             st.rerun()
 
