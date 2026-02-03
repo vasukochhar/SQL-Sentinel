@@ -1,0 +1,7 @@
+langchain
+langchain-google-genai
+langchain-community
+langgraph
+langgraph-checkpoint-sqlite
+phon-dotenv
+streamlit
